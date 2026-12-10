@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Planer">
+<title>Unser Planer</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, system-ui, sans-serif; background: #f4f1ec; color: #222; padding-bottom: 80px; }
+  header { background: #3d5a80; color: #fff; padding: 18px 16px; padding-top: calc(18px + env(safe-area-inset-top)); font-size: 20px; font-weight: 600; }
+  main { padding: 16px; max-width: 600px; margin: 0 auto; }
+  section { display: none; }
+  section.active { display: block; }
+  .card { background: #fff; border-radius: 12px; padding: 14px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  h2 { margin: 0 0 10px; font-size: 18px; }
+  h3 { margin: 0 0 8px; font-size: 15px; color: #555; }
+  input, select { font-size: 16px; padding: 10px; border: 1px solid #ccc; border-radius: 8px; width: 100%; margin-bottom: 8px; background: #fff; }
+  button { font-size: 16px; padding: 10px 14px; border: 0; border-radius: 8px; background: #3d5a80; color: #fff; cursor: pointer; }
+  button.small { padding: 6px 10px; font-size: 14px; background: #c0392b; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eee; gap: 8px; }
+  li:last-child { border-bottom: 0; }
+  li.done span { text-decoration: line-through; color: #999; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  .plus { color: #2e8b57; font-weight: 600; }
+  .minus { color: #c0392b; font-weight: 600; }
+  .big { font-size: 28px; font-weight: 700; }
+  nav { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: #fff; border-top: 1px solid #ddd; padding-bottom: env(safe-area-inset-bottom); }
+  nav button { flex: 1; background: none; color: #666; border-radius: 0; padding: 12px 2px; font-size: 12px; }
+  nav button.active { color: #3d5a80; font-weight: 700; }
+  .tag { font-size: 12px; color: #777; }
+</style>
+</head>
+<body>
+<header id="titel">Unser Planer</header>
+<main>
+
+<section id="uebersicht" class="active">
+  <div class="card"><h2>Kontostand diesen Monat</h2><div class="big" id="u-saldo">0,00 €</div></div>
+  <div class="card"><h2>Nächste Termine</h2><ul id="u-termine"></ul></div>
+  <div class="card"><h2>Noch einzukaufen</h2><div class="big" id="u-einkauf">0</div></div>
+  <div class="card"><h2>Heute essen wir</h2><div id="u-essen">–</div></div>
+</section>
+
+<section id="einkauf">
+  <div class="card">
+    <h2>Einkaufsliste</h2>
+    <div class="row"><input id="e-text" placeholder="Was fehlt?"><button onclick="einkaufAdd()" style="flex:0 0 auto">Hinzufügen</button></div>
+    <ul id="e-liste"></ul>
+    <button onclick="einkaufAufraeumen()" style="margin-top:10px">Erledigte löschen</button>
+  </div>
+</section>
+
+<section id="essen">
+  <div class="card">
+    <h2>Essensplan der Woche</h2>
+    <div id="essen-liste"></div>
+  </div>
+</section>
+
+<section id="termine">
+  <div class="card">
+    <h2>Neuer Termin</h2>
+    <input id="t-titel" placeholder="Titel">
+    <div class="row"><input id="t-datum" type="date"><input id="t-zeit" type="time"></div>
+    <button onclick="terminAdd()">Eintragen</button>
+  </div>
+  <div class="card"><h2>Alle Termine</h2><ul id="t-liste"></ul></div>
+</section>
+
+<section id="finanzen">
+  <div class="card">
+    <h2>Neue Buchung</h2>
+    <select id="f-art"><option value="aus">Ausgabe</option><option value="ein">Einnahme</option></select>
+    <input id="f-text" placeholder="Wofür?">
+    <input id="f-betrag" type="number" step="0.01" inputmode="decimal" placeholder="Betrag in €">
+    <input id="f-datum" type="date">
+    <button onclick="finanzAdd()">Buchen</button>
+  </div>
+  <div class="card">
+    <h2>Diesen Monat</h2>
+    <div>Einnahmen: <span class="plus" id="f-ein">0,00 €</span></div>
+    <div>Ausgaben: <span class="minus" id="f-aus">0,00 €</span></div>
+    <div>Saldo: <strong id="f-saldo">0,00 €</strong></div>
+  </div>
+  <div class="card"><h2>Buchungen</h2><ul id="f-liste"></ul></div>
+</section>
+
+</main>
+
+<nav>
+  <button class="active" data-tab="uebersicht">Übersicht</button>
+  <button data-tab="einkauf">Einkauf</button>
+  <button data-tab="essen">Essen</button>
+  <button data-tab="termine">Termine</button>
+  <button data-tab="finanzen">Finanzen</button>
+</nav>
+
+<script>
+const TAGE = ["Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag"];
+const daten = JSON.parse(localStorage.getItem("planer") || "null") || { einkauf: [], essen: {}, termine: [], finanzen: [] };
+function speichern() { localStorage.setItem("planer", JSON.stringify(daten)); zeichne(); }
+function euro(n) { return n.toLocaleString("de-DE", { style: "currency", currency: "EUR" }); }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.remove("active"));
+  document.querySelectorAll("section").forEach(x => x.classList.remove("active"));
+  b.classList.add("active");
+  document.getElementById(b.dataset.tab).classList.add("active");
+});
+
+function einkaufAdd() {
+  const t = document.getElementById("e-text").value.trim();
+  if (!t) return;
+  daten.einkauf.push({ text: t, done: false });
+  document.getElementById("e-text").value = "";
+  speichern();
+}
+function einkaufToggle(i) { daten.einkauf[i].done = !daten.einkauf[i].done; speichern(); }
+function einkaufDel(i) { daten.einkauf.splice(i, 1); speichern(); }
+function einkaufAufraeumen() { daten.einkauf = daten.einkauf.filter(x => !x.done); speichern(); }
+
+function essenSet(tag, wert) { daten.essen[tag] = wert; speichern(); }
+
+function terminAdd() {
+  const titel = document.getElementById("t-titel").value.trim();
+  const datum = document.getElementById("t-datum").value;
+  const zeit = document.getElementById("t-zeit").value;
+  if (!titel || !datum) return;
+  daten.termine.push({ titel, datum, zeit });
+  document.getElementById("t-titel").value = "";
+  speichern();
+}
+function terminDel(i) { daten.termine.splice(i, 1); speichern(); }
+
+function finanzAdd() {
+  const art = document.getElementById("f-art").value;
+  const text = document.getElementById("f-text").value.trim();
+  const betrag = parseFloat(document.getElementById("f-betrag").value);
+  const datum = document.getElementById("f-datum").value || new Date().toISOString().slice(0, 10);
+  if (!text || isNaN(betrag)) return;
+  daten.finanzen.push({ art, text, betrag: Math.abs(betrag), datum });
+  document.getElementById("f-text").value = "";
+  document.getElementById("f-betrag").value = "";
+  speichern();
+}
+function finanzDel(i) { daten.finanzen.splice(i, 1); speichern(); }
+
+function zeichne() {
+  const heute = new Date().toISOString().slice(0, 10);
+  const monat = heute.slice(0, 7);
+
+  document.getElementById("e-liste").innerHTML = daten.einkauf.map((x, i) =>
+    `<li class="${x.done ? "done" : ""}"><span onclick="einkaufToggle(${i})" style="flex:1">${esc(x.text)}</span><button class="small" onclick="einkaufDel(${i})">X</button></li>`).join("");
+
+  document.getElementById("essen-liste").innerHTML = TAGE.map(t =>
+    `<h3>${t}</h3><input value="${esc(daten.essen[t] || "")}" placeholder="Was gibt es?" onchange="essenSet('${t}', this.value)">`).join("");
+
+  const sortiert = daten.termine.map((x, i) => ({ ...x, i })).sort((a, b) => (a.datum + a.zeit).localeCompare(b.datum + b.zeit));
+  document.getElementById("t-liste").innerHTML = sortiert.map(x =>
+    `<li><span>${esc(x.titel)}<br><span class="tag">${x.datum.split("-").reverse().join(".")} ${esc(x.zeit || "")}</span></span><button class="small" onclick="terminDel(${x.i})">X</button></li>`).join("");
+
+  const monatsBuchungen = daten.finanzen.filter(x => x.datum.startsWith(monat));
+  const ein = monatsBuchungen.filter(x => x.art === "ein").reduce((s, x) => s + x.betrag, 0);
+  const aus = monatsBuchungen.filter(x => x.art === "aus").reduce((s, x) => s + x.betrag, 0);
+  document.getElementById("f-ein").textContent = euro(ein);
+  document.getElementById("f-aus").textContent = euro(aus);
+  document.getElementById("f-saldo").textContent = euro(ein - aus);
+  document.getElementById("u-saldo").textContent = euro(ein - aus);
+  const fs = daten.finanzen.map((x, i) => ({ ...x, i })).sort((a, b) => b.datum.localeCompare(a.datum));
+  document.getElementById("f-liste").innerHTML = fs.map(x =>
+    `<li><span>${esc(x.text)}<br><span class="tag">${x.datum.split("-").reverse().join(".")}</span></span><span class="${x.art === "ein" ? "plus" : "minus"}">${x.art === "ein" ? "+" : "-"}${euro(x.betrag)}</span><button class="small" onclick="finanzDel(${x.i})">X</button></li>`).join("");
+
+  document.getElementById("u-einkauf").textContent = daten.einkauf.filter(x => !x.done).length;
+  document.getElementById("u-essen").textContent = daten.essen[TAGE[(new Date().getDay() + 6) % 7]] || "Noch nichts geplant";
+  const kommende = sortiert.filter(x => x.datum >= heute).slice(0, 3);
+  document.getElementById("u-termine").innerHTML = kommende.length
+    ? kommende.map(x => `<li><span>${esc(x.titel)}</span><span class="tag">${x.datum.split("-").reverse().join(".")} ${esc(x.zeit || "")}</span></li>`).join("")
+    : "<li>Keine Termine</li>";
+}
+zeichne();
+</script>
+</body>
+</html>
